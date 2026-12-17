@@ -2,6 +2,7 @@
 // 좌표: 가로 W, 세로 H, y는 아래로 커진다.
 import type { Side } from '../../app/types';
 import { makeRng } from '../../core/random';
+import { SHELLS, type ShellDef, type ShellId } from './shells';
 
 export const W = 1000;
 export const H = 500;
@@ -10,10 +11,8 @@ const N = W / COL;
 export const G = 420;
 export const VMAX = 720;
 export const WIND_MAX = 70;
-/** 터지는 반경(피해)과 파이는 반경 */
-export const BLAST = 60;
-export const CRATER = 34;
-export const DMG = 40;
+/** 기본탄이 터지는 반경 */
+export const BLAST = SHELLS.yarn.blast;
 export const HP = 100;
 /** 캐릭터 몸 반지름과 발에서 몸 가운데까지 */
 export const BODY = 20;
@@ -107,60 +106,160 @@ export function walk(s: State, dir: -1 | 1, dt: number): State {
   return { ...s, x: positions, move };
 }
 
-export interface Shot {
-  path: [number, number][];
-  boom: { x: number; y: number } | null;
-  /** 몸에 바로 맞았는지 */
+export interface Boom {
+  x: number;
+  y: number;
+  blast: number;
+  crater: number;
+  dmg: number;
   direct: Side | null;
 }
 
-/** 쏜 알이 어디로 가는지(판은 바꾸지 않는다) */
-export function trace(s: State, angle: number, power: number, from: Side = s.turn): Shot {
-  const d = dirOf(from);
-  const a = (Math.max(0, Math.min(90, angle)) * Math.PI) / 180;
-  const v = Math.max(0.05, Math.min(1, power)) * VMAX;
-  const me = body(s, from);
-  let x = me.x + d * 18;
-  let y = me.y - 16;
-  let vx = Math.cos(a) * v * d;
-  let vy = -Math.sin(a) * v;
-  const path: [number, number][] = [[x, y]];
-  for (let k = 0; k < 1500; k++) {
-    vx += s.wind * DT;
-    vy += G * DT;
-    x += vx * DT;
-    y += vy * DT;
-    path.push([x, y]);
-    if (x < -60 || x > W + 60 || y > H + 40) return { path, boom: null, direct: null };
-    for (const i of [0, 1] as Side[]) {
-      if (i === from && k < 12) continue; // 막 쏜 알이 제 몸에 걸리지 않게
-      const b = body(s, i);
-      if (Math.hypot(x - b.x, y - b.y) < BODY + 6) return { path, boom: { x, y }, direct: i };
-    }
-    if (x >= 0 && x < W && y >= groundAt(s.ground, x)) return { path, boom: { x, y }, direct: null };
-  }
-  return { path, boom: null, direct: null };
+export interface Part {
+  path: [number, number][];
+  delay: number;
+  boom: Boom | null;
+  art: string;
 }
 
-/** 쏘고 결과를 판에 반영한다 */
-export function fire(prev: State, angle: number, power: number): { s: State; shot: Shot; dmg: [number, number] } {
-  const shot = trace(prev, angle, power);
-  const s: State = { ...prev, ground: prev.ground.slice(), x: [...prev.x], hp: [...prev.hp] };
-  const dmg: [number, number] = [0, 0];
-  if (shot.boom) {
-    const { x: ex, y: ey } = shot.boom;
-    for (const i of [0, 1] as Side[]) {
-      const b = body(s, i);
-      const dist = Math.hypot(b.x - ex, b.y - ey);
-      if (dist < BLAST) dmg[i] = Math.round(DMG * (1 - dist / BLAST)) + (shot.direct === i ? 15 : 0);
+export interface Shot {
+  parts: Part[];
+}
+
+const sides = [0, 1] as const;
+
+function explosion(def: ShellDef, x: number, y: number, direct: Side | null): Boom {
+  return { x, y, blast: def.blast, crater: def.crater, dmg: def.dmg, direct };
+}
+
+function hitBody(bodies: ReturnType<typeof body>[], x: number, y: number, skip: Side | null): Side | null {
+  for (const i of sides) {
+    const b = bodies[i];
+    if (i !== skip && Math.hypot(x - b.x, y - b.y) < BODY + 6) return i;
+  }
+  return null;
+}
+
+function slide(s: State, x: number, vx: number, bodies: ReturnType<typeof body>[], def: ShellDef, part: Part): Boom | null {
+  const slope = (x: number) => (groundAt(s.ground, x + COL) - groundAt(s.ground, x - COL)) / (2 * COL);
+  let v = Math.abs(vx) * 0.6 * (Math.sign(slope(x)) || Math.sign(vx));
+  let y = groundAt(s.ground, x);
+  for (let k = 1; k <= 240; k++) {
+    v = (v + slope(x) * 900 * DT) * 0.985;
+    x += v * DT;
+    y = groundAt(s.ground, x);
+    part.path.push([x, y]);
+    if (x < 0 || x >= W) return null;
+    const direct = hitBody(bodies, x, y, null);
+    if (direct !== null || (k >= 10 && Math.abs(v) < 12)) return explosion(def, x, y, direct);
+  }
+  return explosion(def, x, y, null);
+}
+
+function fly(s: State, x: number, y: number, vx: number, vy: number, def: ShellDef, from: Side, art: string): Part {
+  const part: Part = { path: [[x, y]], delay: 0, boom: null, art };
+  const bodies = sides.map((i) => body(s, i));
+  let bounced = false;
+  for (let k = 0; k < 1500; k++) {
+    vx += s.wind * def.wind * DT;
+    vy += G * def.grav * DT;
+    x += vx * DT;
+    y += vy * DT;
+    part.path.push([x, y]);
+    if (x < -60 || x > W + 60 || y > H + 40) break;
+
+    // 막 쏜 포탄이 제 몸에 걸리지 않게 한다.
+    const direct = hitBody(bodies, x, y, k < 12 ? from : null);
+    if (direct !== null) {
+      part.boom = explosion(def, x, y, direct);
+      break;
     }
+    const groundY = groundAt(s.ground, x);
+    if (x < 0 || x >= W || y < groundY) continue;
+    if (def.kind === 'bounce' && !bounced) {
+      bounced = true;
+      y = groundY - 1;
+      part.path[part.path.length - 1] = [x, y];
+      vy = -0.55 * Math.abs(vy);
+      vx *= 0.75;
+      continue;
+    }
+    if (def.kind === 'slide') {
+      part.path[part.path.length - 1] = [x, groundY];
+      part.boom = slide(s, x, vx, bodies, def, part);
+    } else {
+      part.boom = explosion(def, x, y, null);
+    }
+    break;
+  }
+  return part;
+}
+
+function swarm(s: State, carrier: Part, def: ShellDef): Part[] {
+  if (!carrier.boom) return [carrier];
+  const { x, y } = carrier.boom;
+  const rng = makeRng((s.seed ^ Math.imul(s.shot + 1, 2654435761)) >>> 0);
+  const bees = Array.from({ length: 5 }, (): Part => {
+    const tx = Math.max(0, Math.min(W - 1, x + (rng() * 2 - 1) * 80));
+    const ty = groundAt(s.ground, tx);
+    const path = Array.from({ length: 21 }, (_, k): [number, number] => {
+      const t = k / 20;
+      return [x * (1 - t) + tx * t, y * (1 - t) + ty * t - 120 * t * (1 - t)];
+    });
+    return { path, delay: carrier.path.length, boom: explosion(def, tx, ty, null), art: 'bee' };
+  });
+  return [{ ...carrier, boom: null }, ...bees];
+}
+
+/** 포탄이 어디로 가는지 계산한다. 판은 바꾸지 않는다. */
+export function trace(s: State, angle: number, power: number, shell: ShellId = 'yarn', from = s.turn): Shot {
+  const def = SHELLS[shell];
+  const d = dirOf(from);
+  const v = Math.max(0.05, Math.min(1, power)) * VMAX * def.speed;
+  const me = body(s, from);
+  const center = Math.max(0, Math.min(90, angle));
+  const offsets = def.kind === 'split3' ? [-7, 0, 7] : [0];
+  const parts = offsets.map((offset) => {
+    const a = ((center + offset) * Math.PI) / 180;
+    return fly(s, me.x + d * 18, me.y - 16, Math.cos(a) * v * d, -Math.sin(a) * v, def, from, def.kind === 'split3' ? 'churu-1' : shell);
+  });
+  return { parts: def.kind === 'swarm' ? swarm(s, parts[0], def) : parts };
+}
+
+export function damageOf(s: State, shot: Shot): [number, number] {
+  const dmg: [number, number] = [0, 0];
+  const bodies = sides.map((i) => body(s, i));
+  for (const { boom } of shot.parts) {
+    if (!boom) continue;
+    for (const i of sides) {
+      const b = bodies[i];
+      const dist = Math.hypot(b.x - boom.x, b.y - boom.y);
+      if (dist < boom.blast) dmg[i] += Math.round(boom.dmg * (1 - dist / boom.blast));
+      if (boom.direct === i) dmg[i] += Math.round((boom.dmg * 3) / 8);
+    }
+  }
+  return dmg;
+}
+
+/** 쏘기 전 몸의 위치로 피해를 계산하고, 조각 순서대로 땅을 판다. */
+export function fire(prev: State, angle: number, power: number, shell: ShellId = 'yarn'): { s: State; shot: Shot; dmg: [number, number] } {
+  const shot = trace(prev, angle, power, shell);
+  const dmg = damageOf(prev, shot);
+  const s: State = {
+    ...prev,
+    ground: prev.ground.slice(),
+    x: [...prev.x],
+    hp: [Math.max(0, prev.hp[0] - dmg[0]), Math.max(0, prev.hp[1] - dmg[1])],
+  };
+  for (const { boom } of shot.parts) {
+    if (!boom) continue;
+    const { x: ex, y: ey, crater } = boom;
     for (let k = 0; k < N; k++) {
       const dx = k * COL + COL / 2 - ex;
-      if (Math.abs(dx) >= CRATER) continue;
-      const bottom = ey + Math.sqrt(CRATER * CRATER - dx * dx);
+      if (Math.abs(dx) >= crater) continue;
+      const bottom = ey + Math.sqrt(crater * crater - dx * dx);
       s.ground[k] = Math.min(H - 6, Math.max(s.ground[k], bottom));
     }
-    s.hp = [Math.max(0, s.hp[0] - dmg[0]), Math.max(0, s.hp[1] - dmg[1])];
   }
   if (s.hp[0] === 0 || s.hp[1] === 0) {
     s.over = true;
@@ -169,6 +268,7 @@ export function fire(prev: State, angle: number, power: number): { s: State; sho
   s.turn = (1 - s.turn) as Side;
   s.shot++;
   s.wind = windFor(s.seed, s.shot);
+  s.move = MOVE;
   return { s, shot, dmg };
 }
 
@@ -179,22 +279,33 @@ const AIM_ERR: Record<Level, { a: number; p: number }> = {
   hard: { a: 1.2, p: 0.015 },
 };
 
-/** CPU: 여러 각도·힘을 미리 굴려 보고 상대에 가장 가까운 것을 고른 뒤, 수준만큼 빗나가게 */
-export function aim(s: State, rnd: () => number, level: Level = 'normal'): { angle: number; power: number } {
-  const target = body(s, (1 - s.turn) as Side);
-  let bestD = Infinity;
+/** CPU는 상대 피해, 내 피해, 터진 거리를 함께 보고 각도와 힘을 고른다. */
+export function aim(s: State, rnd: () => number, level: Level = 'normal', shell: ShellId = 'yarn'): { angle: number; power: number } {
+  const other = (1 - s.turn) as Side;
+  const target = body(s, other);
+  let bestScore = -Infinity;
   let pick = { angle: 45, power: 0.7 };
-  for (let a = 15; a <= 85; a += 2.5)
+  for (let a = 15; a <= 85; a += 2.5) {
     for (let p = 0.25; p <= 1.0001; p += 0.025) {
-      const t = trace(s, a, p);
-      const end = t.boom ?? { x: t.path[t.path.length - 1][0], y: t.path[t.path.length - 1][1] };
-      const hitSelf = Math.hypot(end.x - s.x[s.turn], end.y - target.y) < BLAST;
-      const d = Math.hypot(end.x - target.x, end.y - target.y) + (hitSelf ? 500 : 0);
-      if (d < bestD) {
-        bestD = d;
+      const shot = trace(s, a, p, shell);
+      const dmg = damageOf(s, shot);
+      let distance = Infinity;
+      for (const { boom } of shot.parts) {
+        if (boom) distance = Math.min(distance, Math.hypot(boom.x - target.x, boom.y - target.y));
+      }
+      if (distance === Infinity) {
+        for (const { path } of shot.parts) {
+          const [x, y] = path[path.length - 1];
+          distance = Math.min(distance, Math.hypot(x - target.x, y - target.y));
+        }
+      }
+      const score = dmg[other] * 10 - dmg[s.turn] * 20 - distance;
+      if (score > bestScore) {
+        bestScore = score;
         pick = { angle: a, power: p };
       }
     }
+  }
   const e = AIM_ERR[level];
   return {
     angle: Math.max(5, Math.min(88, pick.angle + (rnd() * 2 - 1) * e.a)),

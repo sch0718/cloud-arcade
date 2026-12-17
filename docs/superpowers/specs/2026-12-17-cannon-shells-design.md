@@ -45,7 +45,7 @@ export const CHAR_SHELLS: Record<CharId, [ShellId, ShellId]>; // ① 기본탄, 
 | 콩이 | 해바라기씨 `seed` | 볼주머니 폭탄 `cheek` | seed 속도1.12·blast54·crater30·dmg32. cheek 속도0.95·blast80·crater56·dmg42 |
 | 펭구 | 눈덩이 `snow` | 얼음 미끄럼 `ice` | snow 표준. ice `slide`: 닿은 뒤 비탈 아래로 미끄러지다 멈춘 곳에서 터짐, dmg40 |
 | 단풍 | 도토리 `acorn` | 여우불 `foxfire` | acorn 표준. foxfire 바람0·중력0.45·속도0.75·dmg36 |
-| 곰도리 | 꿀단지 `honey` | 벌떼 `bees` | honey 속도0.85·dmg55. bees `swarm`: 떨어진 곳에서 벌 5마리가 ±80px 안으로 흩어져 각각 터짐, 각 blast32·crater16·dmg14 |
+| 곰도리 | 꿀단지 `honey` | 벌떼 `bees` | honey 속도0.85·dmg55. bees `swarm`: 떨어진 곳에서 벌 5마리가 ±80px 안으로 흩어져 각각 터짐, 각 blast32·crater16·dmg32 |
 
 - 몸에 바로 맞으면 더하는 피해는 그 조각 `dmg`의 3/8(반올림). 표준탄이면 지금처럼 15.
 - 미끄럼: 닿은 순간 미끄럼 속도를 내리막 쪽으로 맞춘다. `v = |vx| * 0.6 * sign(기울기)`, 기울기가 0이면 `vx`의 부호. 그다음 매 `DT`마다 `v += 기울기 * 900 * DT`(기울기 = `(groundAt(x+4) - groundAt(x-4)) / 8`, 아래로 가는 쪽이 +), `v *= 0.985`, `x += v * DT`, `y = groundAt(x)`. 10걸음이 지난 뒤부터 `|v| < 12`가 되거나 240걸음이 지나면 그 자리에서 터진다. 몸에 닿으면 바로 터지고, 판 밖으로 나가면 터지지 않는다.

@@ -31,7 +31,7 @@ export const SHELLS: Record<ShellId, ShellDef> = {
   acorn: { ...standard, id: 'acorn', name: '도토리', note: '표준', fx: '#c8874a' },
   foxfire: { ...standard, id: 'foxfire', name: '여우불', note: '바람 없이 곧게', wind: 0, grav: 0.45, speed: 0.75, dmg: 36, fx: '#7fd3ff' },
   honey: { ...standard, id: 'honey', name: '꿀단지', note: '덜 날지만 피해 크게', speed: 0.85, dmg: 55, fx: '#ffd56a' },
-  bees: { ...standard, id: 'bees', name: '벌떼', note: '흩어진 벌 5마리가 터짐', kind: 'swarm', blast: 32, crater: 16, dmg: 14, fx: '#ffd23f' },
+  bees: { ...standard, id: 'bees', name: '벌떼', note: '흩어진 벌 5마리가 터짐', kind: 'swarm', blast: 32, crater: 16, dmg: 32, fx: '#ffd23f' },
 };
 
 export const CHAR_SHELLS: Record<CharId, [ShellId, ShellId]> = {

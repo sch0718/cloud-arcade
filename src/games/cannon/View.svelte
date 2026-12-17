@@ -72,14 +72,14 @@
 
   function stepAnim(dt: number) {
     const a = anim!;
-    const last = a.shot.path.length - 1;
+    const last = a.shot.parts[0].path.length - 1;
     if (a.k < last) {
       a.k = Math.min(last, a.k + dt * 60 * 1.3);
-      if (a.k >= last && a.shot.boom) play('hit');
+      if (a.k >= last && a.shot.parts[0].boom) play('hit');
       return;
     }
     a.boomT += dt;
-    if (a.boomT < (a.shot.boom ? 0.7 : 0.2)) return;
+    if (a.boomT < (a.shot.parts[0].boom ? 0.7 : 0.2)) return;
     s = a.next;
     anim = null;
     if (s.over && !ended) {
@@ -172,10 +172,10 @@
     if (!mine) return [];
     const a = aims[s.turn];
     const t = trace({ ...s, wind: 0 }, a.a, a.p);
-    return t.path.slice(2, 30).filter((_, k) => k % 3 === 0);
+    return t.parts[0].path.slice(2, 30).filter((_, k) => k % 3 === 0);
   });
-  const ball = $derived(anim ? anim.shot.path[Math.floor(anim.k)] : null);
-  const boom = $derived(anim && anim.k >= anim.shot.path.length - 1 ? anim.shot.boom : null);
+  const ball = $derived(anim ? anim.shot.parts[0].path[Math.floor(anim.k)] : null);
+  const boom = $derived(anim && anim.k >= anim.shot.parts[0].path.length - 1 ? anim.shot.parts[0].boom : null);
   const windArrows = $derived('➜'.repeat(Math.ceil((Math.abs(s.wind) / WIND_MAX) * 3)));
   const mood = (i: Side) => {
     if (anim && boom && anim.dmg[i] > 0) return 'sad';
