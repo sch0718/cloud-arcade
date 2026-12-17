@@ -1,7 +1,7 @@
 import type { Component } from 'svelte';
 import type { GameProps } from '../app/types';
 
-export type GameId = 'trip-board' | 'memory' | 'reversi' | 'gomoku' | 'sudoku' | 'lane' | 'baseball' | 'party' | 'slap' | 'blocks' | 'triple' | 'pop' | 'cannon' | 'hockey' | 'golf' | 'land';
+export type GameId = 'trip-board' | 'memory' | 'reversi' | 'gomoku' | 'sudoku' | 'lane' | 'baseball' | 'party' | 'slap' | 'blocks' | 'triple' | 'pop' | 'cannon' | 'hockey' | 'golf' | 'bowling';
 
 export interface GameInfo {
   id: GameId;
@@ -168,14 +168,14 @@ export const GAMES: GameInfo[] = [
     load: () => import('./golf/View.svelte'),
   },
   {
-    id: 'land',
+    id: 'bowling',
     duo: true,
-    art: 'art/pieces/star.png',
-    name: '땅따먹기',
-    desc: '돌을 세 번 튕겨 내 땅으로 돌아오면 그 안이 내 땅',
-    icon: '🪨',
+    art: 'art/pieces/bowling-pin.svg',
+    name: '미니 볼링',
+    desc: '위치·각도·휘기를 정하고 게이지를 보고 굴려요',
+    icon: '🎳',
     cpu: true,
-    load: () => import('./land/View.svelte'),
+    load: () => import('./bowling/View.svelte'),
   },
 ];
 

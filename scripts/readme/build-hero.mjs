@@ -1,5 +1,5 @@
 // README 소개 그림(docs/readme/hero-light.svg·hero-dark.svg)을 만든다.
-// 게임 목록은 src/games/index.ts에서 읽고, 그림은 public/art/를 Pillow로 줄여 넣는다.
+// 게임 목록은 src/games/index.ts에서 읽고, 래스터 그림은 Pillow로 줄여 넣는다.
 // 실행: node scripts/readme/build-hero.mjs
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -27,8 +27,13 @@ b=io.BytesIO(); im.save(b,'WEBP',quality=82); print(base64.b64encode(b.getvalue(
 const uris = new Map();
 function uri(art, px = 112) {
   if (!uris.has(art)) {
-    const b64 = execFileSync('python3', ['-c', SHRINK, path.join(ROOT, 'public', art), String(px)]).toString().trim();
-    uris.set(art, 'data:image/webp;base64,' + b64);
+    const file = path.join(ROOT, 'public', art);
+    if (art.endsWith('.svg')) {
+      uris.set(art, 'data:image/svg+xml;base64,' + fs.readFileSync(file).toString('base64'));
+    } else {
+      const b64 = execFileSync('python3', ['-c', SHRINK, file, String(px)]).toString().trim();
+      uris.set(art, 'data:image/webp;base64,' + b64);
+    }
   }
   return uris.get(art);
 }
@@ -94,7 +99,7 @@ ${['macaron', 'croissant', 'churros'].map((f, i) => `<g class="pop" ${delay(0, 0
 ${text(480, 74, '차례로 두는 머리싸움', 34, t.ink, 800)}
 ${text(480, 108, '두는 시간이 정해져 있고, 혼자일 땐 CPU가 상대해요', 17, t.soft)}
 ${row(t, ['trip-board', 'memory', 'reversi', 'gomoku', 'baseball', 'sudoku'], 205, 1)}
-${row(t, ['golf', 'land', 'cannon'], 345, 1)}
+${row(t, ['golf', 'bowling', 'cannon'], 345, 1)}
 </g>`,
     // 2: 손이 바쁜 대결
     `<g class="sc s2" ${delay(2)}>
