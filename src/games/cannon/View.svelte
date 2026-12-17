@@ -11,7 +11,9 @@
 
   let { players, onHud, onEnd, paused, net }: GameProps = $props();
 
-  type Msg = { k: 'fire'; x: number; shell: ShellId; a: number; p: number };
+  type Msg =
+    | { k: 'fire'; x: number; shell: ShellId; a: number; p: number }
+    | { k: 'walk'; x: number; m: number };
 
   const seed = untrack(() => net?.seed ?? newSeed());
   const rng = makeRng(seed ^ 0x27d4eb2f);
@@ -34,7 +36,9 @@
   let svg: SVGSVGElement;
   let drag = $state<{ x: number; y: number; pointer: number } | null>(null);
   let walking = $state<-1 | 0 | 1>(0);
+  let walkTime = 0;
   let charging = $state<{ turn: number } | null>(null);
+  let cpuPlan = $state<{ shot: number; shell: ShellId; dir: -1 | 1; left: number } | null>(null);
 
   const LEVELS: { id: Level; label: string }[] = [
     { id: 'easy', label: '쉬움' },
@@ -50,6 +54,9 @@
   const name = (i: Side) => charById(players[i].char).name;
   const shotNumber = $derived(s.shot);
   const mine = $derived(!anim && !s.over && isLocal(players[s.turn]));
+  const cpuWalking = $derived(
+    !paused && !anim && !s.over && players[s.turn].cpu && cpuPlan?.shot === s.shot && cpuPlan.left > 0,
+  );
 
   $effect(() => {
     onHud({
@@ -63,8 +70,14 @@
     return CHAR_SHELLS[players[i].char][aims[i].shell];
   }
 
+  function sendWalk() {
+    if (isLocal(players[s.turn])) net?.send({ k: 'walk', x: s.x[s.turn], m: s.move } satisfies Msg);
+  }
   function stopWalk() {
-    if (walking) walking = 0;
+    if (!walking) return;
+    walking = 0;
+    walkTime = 0;
+    sendWalk();
   }
   function cancelInput() {
     stopWalk();
@@ -127,7 +140,15 @@
             aims[i] = { ...aims[i], p: Math.min(1, aims[i].p + dt / 1.6) };
           } else if (walking && !drag) {
             s = walk($state.snapshot(s) as State, walking, dt);
+            walkTime += dt;
+            if (walkTime >= 0.1) {
+              walkTime -= 0.1;
+              sendWalk();
+            }
           }
+        } else if (cpuWalking && cpuPlan) {
+          s = walk($state.snapshot(s) as State, cpuPlan.dir, Math.min(dt, cpuPlan.left));
+          cpuPlan.left = Math.max(0, cpuPlan.left - dt);
         }
       }
       raf = requestAnimationFrame(loop);
@@ -157,29 +178,47 @@
     }
   }
 
-  // CPU
+  // CPU가 걸을 때 상태가 바뀌어도 이번 차례의 선택은 유지한다.
   $effect(() => {
-    if (paused || anim || s.over || !players[s.turn].cpu) return;
-    const snap = $state.snapshot(s) as State;
+    if (paused || anim || s.over || !players[s.turn].cpu || cpuPlan?.shot === s.shot) return;
+    const shell = CHAR_SHELLS[players[s.turn].char][rng() < 0.3 ? 1 : 0];
+    const willWalk = rng() < 0.3;
+    const dir = willWalk && rng() < 0.5 ? -1 : 1;
+    cpuPlan = { shot: s.shot, shell, dir, left: willWalk ? 0.3 + rng() * 0.5 : 0 };
+  });
+  $effect(() => {
+    const plan = cpuPlan;
+    if (paused || anim || s.over || !players[s.turn].cpu || plan?.shot !== s.shot || plan.left > 0) return;
     const t = setTimeout(() => {
-      const r = cpuAim(snap, rng, level);
-      doFire(r.angle, r.power, CHAR_SHELLS[players[snap.turn].char][0], snap.x[snap.turn]);
+      if (paused || anim || s.over || s.shot !== plan.shot) return;
+      const snap = $state.snapshot(s) as State;
+      const r = cpuAim(snap, rng, level, plan.shell);
+      doFire(r.angle, r.power, plan.shell, snap.x[snap.turn]);
     }, 1100);
     return () => clearTimeout(t);
   });
 
-  // 상대 폰: 이 폰이 아직 날아가는 중이면 기다렸다가 쏜다
+  // 상대 폰의 입력은 날아가거나 일시정지한 동안 모아 두었다가 받은 순서대로 적용한다.
   let pending = $state<Msg[]>([]);
   $effect(() =>
     net?.on((a) => {
       const m = a as Msg;
-      if (m?.k === 'fire') pending.push(m);
+      if (m?.k === 'fire' || m?.k === 'walk') pending.push(m);
     }),
   );
   $effect(() => {
     if (anim || paused || !pending.length) return;
-    const m = pending.shift()!;
-    doFire(m.a, m.p, m.shell, m.x, true);
+    untrack(() => {
+      while (!anim && !paused && pending.length) {
+        const m = pending.shift()!;
+        if (m.k === 'fire') {
+          doFire(m.a, m.p, m.shell, m.x, true);
+        } else if (!s.over && players[s.turn].remote && Number.isFinite(m.x) && Number.isFinite(m.m)) {
+          s.x[s.turn] = Math.max(BODY, Math.min(W - BODY, m.x));
+          s.move = Math.max(0, Math.min(MOVE, m.m));
+        }
+      }
+    });
   });
 
   // ── 겨누기: 아무 데나 눌러 뒤로 당겼다 놓는다
@@ -341,7 +380,7 @@
         <image href="art/chars/{players[i].char}-{mood(i)}.png" x="-36" y="-46" width="72" height="72" transform={i === 1 ? 'scale(-1 1)' : ''} />
         <rect x="-30" y="-58" width="60" height="8" rx="4" fill="#fff" stroke="#e8dccb" />
         <rect x="-30" y="-58" width={(60 * s.hp[i]) / HP} height="8" rx="4" fill={i === 0 ? 'var(--p1)' : 'var(--p2)'} />
-        {#if i === s.turn && walking}
+        {#if i === s.turn && (walking || cpuWalking)}
           <text y="42" text-anchor="middle" class="walk-label">걷는 중</text>
         {/if}
         {#if anim && flightDone && anim.dmg[i] > 0}
