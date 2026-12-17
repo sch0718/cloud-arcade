@@ -1,0 +1,92 @@
+@import '@fontsource/jua/400.css';
+
+:root {
+  --ink: #5b4636;
+  --ink-soft: #8a7262;
+  --cream: #fffaf2;
+  --card: #fffdf8;
+  --line: #ecd9c6;
+  --p1: #ff8fb1;
+  --p2: #6cb8ff;
+  --accent: #ffb84d;
+  --good: #6fcf97;
+  --sky-top: #bfe6ff;
+  --sky-bottom: #ffe3f1;
+  --radius: 22px;
+  --shadow: 0 6px 0 rgb(91 70 54 / 0.12), 0 12px 28px rgb(91 70 54 / 0.12);
+  font-family: 'Jua', system-ui, sans-serif;
+  color: var(--ink);
+  font-size: 18px;
+  -webkit-font-smoothing: antialiased;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#app {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+}
+
+body {
+  background: linear-gradient(var(--sky-top), var(--sky-bottom));
+}
+
+button {
+  font: inherit;
+  color: inherit;
+  border: 0;
+  cursor: pointer;
+  background: none;
+}
+
+.btn {
+  padding: 0.55em 1.2em;
+  border-radius: 999px;
+  background: var(--card);
+  box-shadow: 0 4px 0 var(--line);
+  transition: transform 0.08s;
+}
+.btn:hover {
+  transform: translateY(-2px);
+}
+.btn:active {
+  transform: translateY(2px);
+  box-shadow: 0 1px 0 var(--line);
+}
+.btn.primary {
+  background: var(--accent);
+  color: #fff;
+  box-shadow: 0 4px 0 #d98f1f;
+}
+.btn:disabled {
+  opacity: 0.45;
+  pointer-events: none;
+}
+
+.panel {
+  background: var(--card);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* 터치 기기에서는 키보드 안내를 숨긴다 */
+@media (pointer: coarse) {
+  kbd,
+  .kbd {
+    display: none !important;
+  }
+}
