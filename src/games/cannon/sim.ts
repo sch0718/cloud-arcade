@@ -18,6 +18,11 @@ export const HP = 100;
 /** 캐릭터 몸 반지름과 발에서 몸 가운데까지 */
 export const BODY = 20;
 export const DT = 1 / 60;
+export const MOVE = 100;
+const WALK_V = 70;
+const MAX_SLOPE = 1.1;
+const FLAT_COST = 0.8;
+const CLIMB_COST = 2;
 
 export interface State {
   seed: number;
@@ -27,6 +32,7 @@ export interface State {
   turn: Side;
   shot: number;
   wind: number;
+  move: number;
   over: boolean;
   winner: Side | null;
 }
@@ -61,7 +67,44 @@ export function init(seed: number): State {
     const y = groundAt(ground, px);
     for (let k = Math.floor((px - 24) / COL); k <= Math.floor((px + 24) / COL); k++) if (k >= 0 && k < N) ground[k] = y;
   }
-  return { seed, ground, x, hp: [HP, HP], turn: 0, shot: 0, wind: windFor(seed, 0), over: false, winner: null };
+  return { seed, ground, x, hp: [HP, HP], turn: 0, shot: 0, wind: windFor(seed, 0), move: MOVE, over: false, winner: null };
+}
+
+export function walk(s: State, dir: -1 | 1, dt: number): State {
+  if (s.over || s.move <= 0 || dt <= 0) return s;
+  const i = s.turn;
+  const other = s.x[1 - i];
+  const start = s.x[i];
+  const limit = dir === 1 ? W - BODY : BODY;
+  const gap = 2 * BODY + 4;
+  const towardOther = (other - start) * dir;
+  const distance = Math.min(WALK_V * dt, (limit - start) * dir, towardOther >= 0 ? Math.max(0, towardOther - gap) : Infinity);
+  const end = start + distance * dir;
+  let x = start;
+  let move = s.move;
+  while ((end - x) * dir > 0 && move > 0) {
+    // 열 경계마다 지형이 바뀌므로 그 자리에서 가파름과 비용을 다시 잰다.
+    const boundary = dir === 1 ? (Math.floor(x / COL) + 1) * COL : (Math.ceil(x / COL) - 1) * COL;
+    const next = dir === 1 ? Math.min(end, boundary) : Math.max(end, boundary);
+    const oldY = groundAt(s.ground, x);
+    // 왼쪽으로 걸을 때 열 경계 바로 왼쪽의 높이를 본다.
+    const ahead = x + dir * 8 - (dir === -1 ? 1e-9 : 0);
+    if (oldY - groundAt(s.ground, ahead) > 8 * MAX_SLOPE) break;
+    const dx = next - x;
+    const climb = Math.max(0, oldY - groundAt(s.ground, next));
+    const cost = Math.abs(dx) * FLAT_COST + climb * CLIMB_COST;
+    if (cost > move) {
+      x += (dx * move) / cost;
+      move = 0;
+    } else {
+      x = next;
+      move -= cost;
+    }
+  }
+  if (x === start) return s;
+  const positions: State['x'] = [...s.x];
+  positions[i] = x;
+  return { ...s, x: positions, move };
 }
 
 export interface Shot {
