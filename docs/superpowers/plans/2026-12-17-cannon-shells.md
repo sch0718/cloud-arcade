@@ -52,7 +52,7 @@
    - `move: 17`인 상태로 `fire`하면 결과 `s.move === MOVE`이고 입력 상태의 `move`는 17 그대로.
    - 균형: `aim(s, () => 0.5, 'hard', shell)`로 고른 값을 같은 `shell`로 `fire`해, 씨앗 1~8, turn 0과 1 모두(turn 1은 `{ ...init(seed), turn: 1 }`) 상대 피해 `dmg[1 - s.turn]` 평균이 포탄마다 `yarn`의 0.5~1.6배. 안 맞으면 설계 2절 수치를 조정하고 바꾼 값을 설계 문서 표에도 고친다.
 2. `Boom`, `Part`, `Shot`, `trace(s, angle, power, shell = 'yarn', from = s.turn)`, `fire(prev, angle, power, shell = 'yarn')`를 설계 3절대로 구현한다. 날기 한 조각은 내부 함수 `fly(s, x, y, vx, vy, def, from, opts)`로 두고 `split3`·`bounce`·`slide`·`swarm`이 그것을 부른다.
-3. 기존 시험을 새 모양에 맞게 고친다(뜻은 그대로). `View.svelte`의 `shot.path`·`shot.boom` 참조도 `shot.parts[0]`으로 최소한만 옮겨 `npm run check`가 오류 0으로 남게 한다(제대로 된 화면은 Task 4).
+3. 기존 시험을 새 모양에 맞게 고친다(뜻은 그대로). `View.svelte`의 `shot.path`·`shot.boom` 참조와 미리 보기의 `t.path`도 `parts[0]`으로 최소한만 옮겨 `npm run check`가 오류 0으로 남게 한다(제대로 된 화면은 Task 4).
 4. `damageOf(s, shot): [number, number]`를 `fire`에서 떼어 내 `fire`와 `aim`이 같이 쓴다. 배열은 플레이어 번호 순서(`[0번 피해, 1번 피해]`)이고, CPU 점수는 내 피해 `dmg[s.turn]`, 상대 피해 `dmg[1 - s.turn]`으로 읽는다. `aim(s, rnd, level, shell = 'yarn')`은 설계 6절의 점수로 고른다.
 5. `npx vitest run src/games/cannon`과 `npm run check` 통과 확인 후 커밋: `대포: 캐릭터별 포탄 두 가지`.
 
@@ -64,7 +64,7 @@
 
 ## Task 4: 화면과 조작
 
-1. `aims`를 `{ a, p, shell: 0 | 1 }[]`로 바꾸고 두 칸 모두 `shell: 0`으로 시작한다. 각도·힘을 바꾸는 모든 곳(`doFire`, `pmove`, 키)은 `aims[i] = { ...aims[i], a, p }`처럼 `shell`을 보존한다. 내 포탄 id는 `CHAR_SHELLS[players[i].char][aims[i].shell]`. 이 Task에서 `doFire(a, p, shell, x, fromPeer = false)`로 바꿔 로컬 발사·CPU 발사에 포탄을 넘기고, `anim`에 `shell`을 담아 효과에 쓴다(메시지는 Task 5).
+1. `aims`를 `{ a, p, shell: 0 | 1 }[]`로 바꾸고 두 칸 모두 `shell: 0`으로 시작한다. 각도·힘을 바꾸는 모든 곳(`doFire`, `pmove`, 키)은 `aims[i] = { ...aims[i], a, p }`처럼 `shell`을 보존한다. 내 포탄 id는 `CHAR_SHELLS[players[i].char][aims[i].shell]`. 이 Task에서 `doFire(a, p, shell, x, fromPeer = false)`로 바꿔 로컬 발사·CPU 발사에 포탄을 넘기고, `anim`에 `shell`을 담아 효과에 쓴다. 같은 Task에서 `fire` 메시지도 `{ k: 'fire', x, shell, a, p }`로 바꾸고 받는 쪽은 `doFire(m.a, m.p, m.shell, m.x, true)`로 부른다(Task 5 2번과 받은 값 확인을 여기서 먼저 한다). 두 폰 판이 갈리는 중간 상태를 만들지 않기 위해서다.
 2. 조작판을 시안 「판 화면과 조작판」대로 바꾼다: 이동(◀ 게이지 ▶, `이동 {Math.round(s.move)}`), 포탄 고르기 두 단추(`<svg viewBox="0 0 64 64" width="26" height="26"><ShellArt id=…/></svg>` + `①/② 이름`), `각도 N° · 힘 [게이지]`. 각도·힘 ± 단추와 「발사!」 단추는 지운다. 시안의 `.move`, `.gauge`, `.seg` CSS를 가져온다. 지금 `svg { width: 100%; height: 100% }` 규칙은 놀이판 SVG에만 걸리게 클래스(`.board`)로 좁힌다. 날아가는 그림은 판 안에서 `<g transform="translate(x-15 y-15) scale(30/64)">`로 30px.
 3. 걷기: `walking = $state<-1 | 0 | 1>(0)`. 멈춤은 키·단추 해제와 입력 취소가 모두 같은 `stopWalk()`를 부른다. `stopWalk()`는 실제로 걷던 중이면 `walking = 0` 뒤 그 차례의 마지막 `x`·`move`로 `walk` 메시지를 한 번 보낸다(Task 5에서 `net` 연결). 발사로 멈출 때는 `fire` 메시지보다 먼저 보낸다. 화면 루프(`loop`)에서 `mine && walking && !drag && !charging`이면 `s = walk($state.snapshot(s) as State, walking, dt)`. ◀▶ 단추는 `onpointerdown`→걷기 시작, `onpointerup/cancel/leave`→멈춤. 맥 ←→ `keydown`(반복 무시)→시작, `keyup`→멈춤. 걷는 사람 아래에 「걷는 중」 글자.
 4. 힘 모으기: 스페이스 `keydown`(반복 무시)→`charging = { turn: s.shot }`, `aims[i].p = 0`; 루프에서 `p = min(1, p + dt / 1.6)`; `keyup`→`charging`이 살아 있고 `charging.turn === s.shot && mine && !paused`일 때만 지금 `p` 그대로 발사(최소 힘은 `sim`이 자른다), 어느 경우든 `charging = null`. 취소되면 `charging = null`이라 다시 놓아도 쏘지 않는다. Enter는 지금 힘으로 발사. ↑↓ 각도 ±1. `1`·`2` 키는 포탄 고르기.
