@@ -289,7 +289,7 @@
         }
         break;
       case 'Enter':
-        if (!charging && !e.repeat) fireLocal();
+        if (!charging && !e.repeat && aims[i].p >= 0.08) fireLocal();
         break;
       case 'Digit1':
       case 'Digit2':
@@ -307,7 +307,7 @@
     if (e.code === 'Space') {
       const charge = charging;
       charging = null;
-      if (charge?.turn === s.shot && mine && !paused) fireLocal();
+      if (charge?.turn === s.shot && mine && !paused && aims[s.turn].p >= 0.08) fireLocal();
     }
   }
 

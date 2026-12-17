@@ -84,9 +84,9 @@ export function walk(s: State, dir: -1 | 1, dt: number): State {
     const boundary = dir === 1 ? (Math.floor(x / COL) + 1) * COL : (Math.ceil(x / COL) - 1) * COL;
     const next = dir === 1 ? Math.min(end, boundary) : Math.max(end, boundary);
     const oldY = groundAt(s.ground, x);
-    // 왼쪽으로 걸을 때 열 경계 바로 왼쪽의 높이를 본다.
-    const ahead = x + dir * 8 - (dir === -1 ? 1e-9 : 0);
-    if (oldY - groundAt(s.ground, ahead) > 8 * MAX_SLOPE) break;
+    // 양쪽 모두 들어갈 열과 그 2열 앞을 비교한다(왼쪽은 열 경계 바로 왼쪽이 들어갈 열).
+    const near = dir === 1 ? x : x - 1e-9;
+    if (groundAt(s.ground, near) - groundAt(s.ground, near + dir * 8) > 8 * MAX_SLOPE) break;
     const dx = next - x;
     const climb = Math.max(0, oldY - groundAt(s.ground, next));
     const cost = Math.abs(dx) * FLAT_COST + climb * CLIMB_COST;

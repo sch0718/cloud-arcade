@@ -201,6 +201,15 @@ describe('이동', () => {
     expect(walk(first, 1, 0.5)).toEqual(first);
   });
 
+  it('기울기 0.9 오르막을 오른쪽·왼쪽으로 같은 거리만큼 오른다', () => {
+    const s = flat();
+    const ramp = s.ground.map((y, k) => (k * COL < 160 ? y : y - 3.6 * (k - 40)));
+    const right = walk({ ...s, ground: ramp, x: [100, 850] }, 1, 1);
+    const left = walk({ ...s, ground: [...ramp].reverse(), x: [W - 100, 20] }, -1, 1);
+    expect(right.x[0] - 100).toBeGreaterThan(60);
+    expect(W - 100 - left.x[0]).toBeCloseTo(right.x[0] - 100);
+  });
+
   it('판 끝과 상대 몸을 통과하지 않는다', () => {
     const s = flat();
     expect(walk({ ...s, x: [BODY, 850] }, -1, 1).x[0]).toBe(BODY);
