@@ -11,8 +11,6 @@ const N = W / COL;
 export const G = 420;
 export const VMAX = 720;
 export const WIND_MAX = 70;
-/** 기본탄이 터지는 반경 */
-export const BLAST = SHELLS.yarn.blast;
 export const HP = 100;
 /** 캐릭터 몸 반지름과 발에서 몸 가운데까지 */
 export const BODY = 20;
