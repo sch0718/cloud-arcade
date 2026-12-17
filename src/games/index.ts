@@ -62,6 +62,7 @@ export const GAMES: GameInfo[] = [
   },
   {
     id: 'sudoku',
+    duo: true,
     art: 'art/food/orange.png',
     name: '과일 스도쿠',
     desc: '둘이 같이 푸는 협동 스도쿠',
@@ -109,6 +110,7 @@ export const GAMES: GameInfo[] = [
   },
   {
     id: 'blocks',
+    duo: true,
     art: 'art/food/chocolat.png',
     name: '쿠키 블록 쌓기',
     desc: '줄을 채워 지우면 상대 판에 돌이 올라가요',
@@ -118,6 +120,7 @@ export const GAMES: GameInfo[] = [
   },
   {
     id: 'triple',
+    duo: true,
     art: 'art/food/crepe.png',
     name: '간식 셋 맞추기',
     desc: '세 칸 기둥을 돌려 같은 간식 셋을 한 줄로',
@@ -127,6 +130,7 @@ export const GAMES: GameInfo[] = [
   },
   {
     id: 'pop',
+    duo: true,
     art: 'art/food/montblanc.png',
     name: '마카롱 퐁퐁',
     desc: '같은 색 넷을 붙여 터뜨리고 연쇄로 공격!',

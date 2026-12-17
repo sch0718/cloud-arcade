@@ -110,7 +110,7 @@ ${text(480, 108, '와이파이도 데이터도 없는 기내에서 각자 폰으
 ${phone(150)}${phone(810)}
 ${img('art/chars/bunny-happy.png', 150, 252, 90)}${img('art/chars/bear-happy.png', 810, 252, 90)}
 <path d="M230 255 H340 M620 255 H730" stroke="${t.line}" stroke-width="5" stroke-dasharray="4 14" stroke-linecap="round"/>
-${duo.map((g, i) => `<g class="pop" ${delay(3, 0.2 + i * 0.1)}>${text(480, 166 + i * 26, g.name, 17, t.ink, 700)}</g>`).join('\n')}
+${duo.map((g, i) => { const half = Math.ceil(duo.length / 2); const col = duo.length > 8 ? Math.floor(i / half) : 0; const row = duo.length > 8 ? i % half : i; const x = duo.length > 8 ? 410 + col * 140 : 480; return `<g class="pop" ${delay(3, 0.2 + i * 0.08)}>${text(x, 172 + row * 28, g.name, 16, t.ink, 700)}</g>`; }).join('\n')}
 </g>`,
   ];
 }

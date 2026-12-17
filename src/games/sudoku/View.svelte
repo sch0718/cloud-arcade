@@ -1,13 +1,18 @@
 <script lang="ts">
   import CharFace from '../../app/CharFace.svelte';
-  import type { GameProps } from '../../app/types';
+  import { isLocal, type GameProps } from '../../app/types';
   import { newSeed } from '../../core/random';
   import { load, save } from '../../core/save';
   import { play } from '../../core/sfx';
   import { charById } from '../../data/characters';
   import { init, put, solved, type Level, type State } from './rules';
 
-  let { players, saved, onSave, onHud, onEnd, paused }: GameProps = $props();
+  let { players, saved, onSave, onHud, onEnd, paused, net }: GameProps = $props();
+
+  // 폰 두 대: 방을 만든 폰(1P)이 난이도를 고르고, 넣은 칸만 주고받는다. 각자 자기 색으로 넣는다.
+  type Msg = { k: 'start'; level: Level } | { k: 'put'; i: number; v: number };
+  const me = players.findIndex((p) => isLocal(p)) as 0 | 1;
+  const canPick = !net || me === 0;
 
   const FOODS = ['croissant', 'macaron', 'baguette', 'churros', 'orange', 'paella', 'crepe', 'montblanc', 'turron'];
   const LEVELS: [Level, string][] = [
@@ -18,7 +23,7 @@
 
   let s = $state<State | null>(saved && !solved(saved as State) ? (saved as State) : null);
   let sel = $state<number | null>(null);
-  let who = $state<0 | 1>(0);
+  let who = $state<0 | 1>(net ? me : 0);
   let food = $state(load('sudoku:pics', false));
   let shake = $state<number | null>(null);
 
@@ -53,19 +58,34 @@
     return () => clearInterval(t);
   });
 
-  function start(level: Level) {
+  function start(level: Level, fromPeer = false) {
     play('pop');
-    s = init(level, newSeed());
+    s = init(level, net?.seed ?? newSeed());
+    if (!fromPeer) net?.send({ k: 'start', level } satisfies Msg);
     onSave($state.snapshot(s));
   }
 
+  $effect(() =>
+    net?.on((raw) => {
+      const m = raw as Msg;
+      if (m.k === 'start') start(m.level, true);
+      else if (m.k === 'put' && s) apply(m.i, m.v, (1 - me) as 0 | 1, true);
+    }),
+  );
+
   function enter(v: number) {
     if (!s || sel === null || s.given[sel] || paused || solved(s)) return;
-    s = put(s, sel, v, who);
+    apply(sel, v, who);
+  }
+
+  function apply(i: number, v: number, by: 0 | 1, fromPeer = false) {
+    if (!s || s.given[i] || solved(s)) return;
+    s = put(s, i, v, by);
+    if (!fromPeer) net?.send({ k: 'put', i, v } satisfies Msg);
     onSave($state.snapshot(s));
-    if (v && v !== s.solution[sel]) {
+    if (v && v !== s.solution[i]) {
       play('bad');
-      shake = sel;
+      shake = i;
       setTimeout(() => (shake = null), 400);
     } else play(v ? 'place' : 'click');
     if (solved(s)) {
@@ -87,6 +107,7 @@
     if (!s || paused) return;
     if (e.key === 'Tab') {
       e.preventDefault();
+      if (net) return;
       who = who === 0 ? 1 : 0;
       return;
     }
@@ -122,11 +143,15 @@
       <h2>과일 스도쿠 🍊</h2>
       <p>가로줄·세로줄·굵은 3×3 칸에 같은 그림이 한 번씩만 들어가요.<br />둘이 함께 채워요!</p>
       <label class="tg"><input type="checkbox" bind:checked={food} onchange={() => save('sudoku:pics', food)} /> 숫자 대신 먹거리 그림</label>
-      <div class="lv">
-        {#each LEVELS as [lv, name]}
-          <button class="btn primary" onclick={() => start(lv)}>{name}</button>
-        {/each}
-      </div>
+      {#if canPick}
+        <div class="lv">
+          {#each LEVELS as [lv, name]}
+            <button class="btn primary" onclick={() => start(lv)}>{name}</button>
+          {/each}
+        </div>
+      {:else}
+        <p class="wait">방을 만든 쪽이 난이도를 고르고 있어요…</p>
+      {/if}
     </div>
   {:else}
     <div class="game">
@@ -156,10 +181,10 @@
       </div>
       <aside>
         <div class="who">
-          <span>지금 넣는 사람 <kbd>Tab</kbd></span>
+          <span>{net ? '내 색으로 넣어요' : '지금 넣는 사람'} {#if !net}<kbd>Tab</kbd>{/if}</span>
           <div>
             {#each players as p, k}
-              <button class="me" class:on={who === k} onclick={() => (who = k as 0 | 1)}>
+              <button class="me" class:on={who === k} disabled={!!net} onclick={() => (who = k as 0 | 1)}>
                 <CharFace id={p.char} size="var(--k)" mood={who === k ? 'happy' : 'idle'} />
               </button>
             {/each}

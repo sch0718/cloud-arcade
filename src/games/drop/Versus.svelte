@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import type { GameProps, Side } from '../../app/types';
+  import { isLocal, type GameProps, type Side } from '../../app/types';
   import { newSeed } from '../../core/random';
   import { play } from '../../core/sfx';
   import { charById } from '../../data/characters';
@@ -9,14 +9,21 @@
   import { dropped, hardDrop, move, newBoard, receive, rotate, step, STONE, view, type Board, type StepResult } from './engine';
   import { MODES, type ModeId } from './modes';
 
-  let { players, onHud, onEnd, paused, kind }: GameProps & { kind: ModeId } = $props();
+  let { players, onHud, onEnd, paused, kind, net }: GameProps & { kind: ModeId } = $props();
+
+  // 폰 두 대: 각 폰은 자기 판만 돌리고, 판 모습·보낸 돌·쉬기만 주고받는다
+  type Snap = Pick<Board, 'grid' | 'piece' | 'next' | 'pending' | 'dead' | 'cleared' | 'lastChain' | 'flash'>;
+  type Msg = { k: 'b'; b: Snap } | { k: 'atk'; n: number } | { k: 'pause'; on: boolean };
+  const remote = (i: Side) => !!players[i].remote;
+  let peerPaused = $state(false);
+  const halted = $derived(paused || peerPaused);
 
   type Act = 'left' | 'right' | 'rot' | 'down' | 'drop';
   const mode = MODES[kind];
   const FRUITS = ['orange', 'macaron', 'croissant', 'churros', 'crepe'];
   const TITLE: Record<ModeId, string> = { blocks: '줄을 채우면 지워져요', triple: '같은 간식 셋을 한 줄로', pop: '같은 색 넷이 붙으면 퐁!' };
 
-  const seed = newSeed();
+  const seed = net?.seed ?? newSeed();
   // 두 사람에게 같은 순서의 조각이 나온다
   let boards = $state<[Board, Board]>([newBoard(mode, seed), newBoard(mode, seed)]);
   let msg = $state<[string, string]>(['', '']);
@@ -58,12 +65,55 @@
     const loop = (now: number) => {
       const dt = Math.min(0.1, (now - prev) / 1000);
       prev = now;
-      if (!paused && !ended) tick(dt);
+      if (!halted && !ended) tick(dt);
       raf = requestAnimationFrame(loop);
     };
     raf = requestAnimationFrame(loop);
-    return () => cancelAnimationFrame(raf);
+    const off = net?.on((raw) => {
+      const m = raw as Msg;
+      const r = players.findIndex((p) => p.remote) as Side;
+      const me = (1 - r) as Side;
+      if (r < 0) return;
+      if (m.k === 'b') {
+        const before = boards[r];
+        boards[r] = { ...before, ...m.b };
+        if (m.b.flash.length && m.b.flash.join() !== before.flash.join()) play(m.b.lastChain >= 2 ? 'win' : 'coin');
+        if (m.b.dead) finish();
+      } else if (m.k === 'atk') {
+        boards[me] = receive(boards[me], m.n);
+        sync(me);
+      } else if (m.k === 'pause') peerPaused = m.on;
+    });
+    return () => {
+      cancelAnimationFrame(raf);
+      off?.();
+    };
   });
+
+  // 내 쉬기 상태를 상대 폰에 알린다(쉬는 동안 둘 다 멈춤)
+  $effect(() => {
+    net?.send({ k: 'pause', on: paused } satisfies Msg);
+  });
+
+  /** 내 판 모습을 상대 폰에 보낸다(잦으면 0.08초마다 한 번) */
+  let syncTimer = 0;
+  let syncDue = false;
+  function sync(i: Side) {
+    if (!net || !isLocal(players[i])) return;
+    if (syncTimer) {
+      syncDue = true;
+      return;
+    }
+    const b = boards[i];
+    net.send({ k: 'b', b: $state.snapshot({ grid: b.grid, piece: b.piece, next: b.next, pending: b.pending, dead: b.dead, cleared: b.cleared, lastChain: b.lastChain, flash: b.flash }) } satisfies Msg);
+    syncTimer = setTimeout(() => {
+      syncTimer = 0;
+      if (syncDue) {
+        syncDue = false;
+        sync(i);
+      }
+    }, 80) as unknown as number;
+  }
 
   function speed() {
     const base = kind === 'blocks' ? 0.75 : 0.85;
@@ -74,6 +124,7 @@
     elapsed += dt;
     const iv = speed();
     ([0, 1] as Side[]).forEach((i) => {
+      if (remote(i)) return;
       if (players[i].cpu) cpuTick(i, dt);
       acc[i] += dt;
       if (acc[i] >= iv) {
@@ -108,12 +159,15 @@
   }
 
   function act(i: Side, a: Act, fromCpu = false) {
-    if (paused || ended || (players[i].cpu && !fromCpu)) return;
+    if (halted || ended || remote(i) || (players[i].cpu && !fromCpu)) return;
     const b = boards[i];
     if (!b.piece || b.dead) return;
-    if (a === 'left' || a === 'right') boards[i] = move(b, a === 'left' ? -1 : 1);
-    else if (a === 'rot') {
+    if (a === 'left' || a === 'right') {
+      boards[i] = move(b, a === 'left' ? -1 : 1);
+      sync(i);
+    } else if (a === 'rot') {
       boards[i] = rotate(mode, b);
+      sync(i);
       if (!fromCpu) play('click');
     } else if (a === 'down') {
       acc[i] = 0;
@@ -123,10 +177,14 @@
 
   function apply(i: Side, r: StepResult) {
     boards[i] = r.board;
+    sync(i);
     if (!r.locked) return;
     cpu[i].plan = null;
     const o = (1 - i) as Side;
-    if (r.sent > 0) boards[o] = receive(boards[o], r.sent);
+    if (r.sent > 0) {
+      if (remote(o)) net?.send({ k: 'atk', n: r.sent } satisfies Msg);
+      else boards[o] = receive(boards[o], r.sent);
+    }
     const b = r.board;
     if (b.flash.length) {
       play(b.lastChain >= 2 ? 'win' : 'coin');
@@ -214,7 +272,7 @@
     {@const b = boards[i]}
     <section class="side" class:right={i === 1}>
       <div class="top">
-        <b>{name(i)}{players[i].cpu ? ' (CPU)' : ''}</b>
+        <b>{name(i)}{players[i].cpu ? ' (CPU)' : players[i].remote ? ' 📱' : ''}</b>
         {#if players[i].cpu}
           <span class="lv">
             {#each LEVELS as l (l.id)}
@@ -242,14 +300,14 @@
           {#if b.dead}<p class="say lose">꽉 찼어요!</p>{/if}
         </div>
       </div>
-      <div class="pad" class:hide={players[i].cpu} aria-hidden={players[i].cpu}>
+      <div class="pad" class:hide={!isLocal(players[i])} aria-hidden={!isLocal(players[i])}>
           <button class="l" onpointerdown={(e) => press(e, i, 'left')} aria-label="왼쪽">◀</button>
           <button class="r" onpointerdown={(e) => press(e, i, 'rot')} aria-label="돌리기">⟳</button>
           <button class="rt" onpointerdown={(e) => press(e, i, 'right')} aria-label="오른쪽">▶</button>
           <button class="d" onpointerdown={(e) => press(e, i, 'down')} aria-label="내리기">▼</button>
           <button class="dr" onpointerdown={(e) => press(e, i, 'drop')} aria-label="바로 떨어뜨리기">⤓</button>
       </div>
-      {#if !players[i].cpu}
+      {#if isLocal(players[i]) && !net}
         <p class="keys"><kbd>{i === 0 ? 'A D' : '← →'}</kbd> 이동 <kbd>{i === 0 ? 'W' : '↑'}</kbd> 돌리기 <kbd>{i === 0 ? 'S' : '↓'}</kbd> 내리기 <kbd>{i === 0 ? 'Space' : 'Enter'}</kbd> 쾅</p>
       {/if}
     </section>
