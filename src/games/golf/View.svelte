@@ -206,7 +206,9 @@
 
   function onkeydown(e: KeyboardEvent) {
     const hitKey = e.code === 'Space' || e.code === 'Enter' || e.code === 'NumpadEnter';
-    if (e.repeat) {
+    const arrow = e.code === 'ArrowLeft' || e.code === 'ArrowRight';
+    // 화살표는 누르고 있으면 계속 돌고, 나머지 키의 반복 입력은 무시한다
+    if (e.repeat && !arrow) {
       if (hitKey) e.preventDefault();
       return;
     }
@@ -218,7 +220,7 @@
       return;
     }
     if (!canAim) return;
-    if (e.code === 'ArrowLeft' || e.code === 'ArrowRight') {
+    if (arrow) {
       e.preventDefault();
       turnAim(e.code === 'ArrowLeft' ? -1 : 1);
     } else if (e.code === 'Digit1' || e.code === 'Digit2' || e.code === 'Digit3') {
@@ -363,7 +365,7 @@
             {@const h = anim?.who === i ? airHeight(anim.k, anim.roll.air) : 0}
             {@const [x, y] = lift(b, h)}
             {@const r = BALL * (1 + h / 140)}
-            <ellipse cx={b[0] + 2} cy={b[1] + 7} rx="11" ry="5" fill="#000" opacity=".2" />
+            <ellipse cx={portrait ? b[0] - 7 : b[0] + 2} cy={portrait ? b[1] + 2 : b[1] + 7} rx={portrait ? 5 : 11} ry={portrait ? 11 : 5} fill="#000" opacity=".2" />
             <circle cx={x} cy={y} {r} fill={i === 0 ? 'var(--p1)' : 'var(--p2)'} stroke="#fff" stroke-width="2" />
             <circle cx={x} cy={y} {r} fill="url(#golf-ballg)" opacity=".28" />
             {#if !anim && s.turn === i && !s.over}
@@ -391,7 +393,7 @@
   <div class="bar">
     <span class="seg clubs" role="group" aria-label="골프채">
       {#each CLUBS as club (club.id)}
-        <button type="button" class:on={clubs[s.turn] === club.id} aria-pressed={clubs[s.turn] === club.id} disabled={!canAim} onclick={() => chooseClub(club.id)}>
+        <button type="button" class:on={mine && clubs[s.turn] === club.id} aria-pressed={mine && clubs[s.turn] === club.id} disabled={!canAim} onclick={() => chooseClub(club.id)}>
           <svg viewBox="0 0 32 32" width="22" height="22" aria-hidden="true">
             <line x1="26" y1="2" x2="16" y2="22" stroke="#6b7280" stroke-width="2.4" stroke-linecap="round" />
             <rect x="23" y="1" width="6" height="7" rx="2" fill="#374151" transform="rotate(25 26 4)" />

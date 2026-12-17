@@ -93,6 +93,10 @@ describe('여행 미니 골프', () => {
     const values = Array.from({ length: 50 }, (_, i) => driverWobble(init(i + 1)));
     expect(new Set(values).size).toBeGreaterThan(1);
     expect(shoot(s, 'driver', 0, 0.5).roll.end).toEqual(shoot(init(23), 'driver', 0, 0.5).roll.end);
+    expect(w).not.toBe(0);
+    const shot = shoot(s, 'driver', 0, 0.5).roll.end;
+    expect(shot).toEqual(roll(s.hole, s.pos[s.turn], 'driver', w, 0.5).end);
+    expect(shot).not.toEqual(roll(s.hole, s.pos[s.turn], 'driver', 0, 0.5).end);
   });
 
   it('모든 홀의 양쪽 출발점에서 홀컵까지 길이 있다', () => {
