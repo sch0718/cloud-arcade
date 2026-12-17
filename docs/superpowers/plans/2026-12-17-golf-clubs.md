@@ -50,7 +50,7 @@
   - 하위 스텝: 매 `DT` 단계에서 `n = max(1, ceil(속도 × DT / 4))`로 나눠(범퍼 반발 1.05배 뒤에도 5px을 넘지 않게 4로 나눈다) `n`번 이동·벽·범퍼·연못·홀컵 검사를 하고, 감속·정지 판정은 지금처럼 `DT` 단위로 한 번 한다(퍼터·웨지 결과는 거의 그대로).
   - 상수: `PUTTER = 0.6`, `DRIVER = 1.3`, `WEDGE_CARRY = 560`, `WEDGE_LAND = 0.3`, `WOBBLE = 0.052`. 거리 순서 시험이 안 맞으면 웨지 상수만 조정한다.
   - `roll`의 굴리기 부분을 내부 함수 `rollFrom(hole, x, y, vx, vy, path)`로 떼고, 매 단계 `inWater`면 `penalty: 'water'`, `end: from`으로 끝낸다(path는 빠진 곳까지).
-  - 웨지: 착지점 `L = from + dir × WEDGE_CARRY × power`. path에 `from`→`L` 직선 점(약 10px 간격, 최소 12점)을 넣고 `air = 그 점 수`. `L`이 `outline` 밖(`pointIn`)이거나 `blocks` 안이면 `penalty: 'out'`, `end: from`. 착지점에서 바깥 울타리·blocks 선분까지 거리가 `BALL` 미만이어도 `'out'`. 아니면 `L`에서 `VMAX × power × WEDGE_LAND` 빠르기로 `rollFrom`. 굴리기 전에 착지점이 `inWater`면 바로 `penalty: 'water'`, `end: from`.
+  - 웨지: 착지점 `L = from + dir × WEDGE_CARRY × power`. path에 `from`→`L` 직선 점(약 10px 간격, 최소 12점, 마지막 점이 `L`)을 넣고 `air = L의 인덱스`(점 수 − 1). 화면은 `k = air`에서 높이 0이 된다. `L`이 `outline` 밖(`pointIn`)이거나 `blocks` 안이면 `penalty: 'out'`, `end: from`. 착지점에서 바깥 울타리·blocks 선분까지 거리가 `BALL` 미만이어도 `'out'`. 아니면 `L`에서 `VMAX × power × WEDGE_LAND` 빠르기로 `rollFrom`. 굴리기 전에 착지점이 `inWater`면 바로 `penalty: 'water'`, `end: from`.
   - `shoot`: 드라이버면 `angle + driverWobble(prev)`. 타수 `= min(MAX_STROKES, 타수 + (penalty ? 2 : 1))`. 나머지 흐름은 그대로. 새 홀로 넘어갈 때 `seed`는 그대로 둔다.
   - `driverWobble`: `seed`, `hole`, `turn`, `strokes[turn]`을 정수 해시(예: `Math.imul` 섞기, `makeRng(hash)()` 한 번)해서 `(r × 2 − 1) × WOBBLE`.
   - `aimLength`: 2px 간격으로 앞으로 나가며 벽 선분·범퍼까지 거리가 `BALL` 미만이 되는 첫 지점까지의 거리, 최대 `W`.
@@ -76,7 +76,7 @@
 - [ ] 시드: `const seed = net?.seed ?? newSeed()`, `init(seed)`, CPU rng `makeRng(seed ^ 0x51ed27)`.
 - [ ] 메시지 `type Msg = { k: 'shot'; c: Club; a: number; p: number }`. `doShot(c, a, p, fromPeer = false)`에서 `shoot($state.snapshot(s) as State, c, a, p)`, `!fromPeer && isLocal(...)`일 때만 `net.send`. 대기열은 `doShot(x.c, x.a, x.p, true)`.
 - [ ] 상태: `clubs = $state<[Club, Club]>(['putter','putter'])`(새 홀에서 둘 다 퍼터), `angle = $state(0)`(차례·홀이 바뀌면 `atan2(cup − 공)`), `gauge = $state<{ t: number } | null>(null)`, 조준을 바꿀 수 있는지 한 곳에서 정한다: `canAim = mine && !paused && !gauge`(포인터·단추·←→·1·2·3이 모두 이 조건을 쓴다)(rAF 루프에서 `paused`가 아니면 `t += dt`, 값 `v = 1 − |((t / 0.8) mod 2) − 1|`, 최소 0.05).
-- [ ] 입력: 판 `pointerdown/move`로 `angle = atan2(손가락 − 공)`(`mine`이고 게이지가 멈췄을 때만, 놓아도 치지 않음). 조작판: 채 단추 3개(시안 `.seg.clubs` 단추의 인라인 SVG 그대로), 방향 `−`/`+`(1° = π/180), 표시는 `Math.round(deg)` 0~359. 「치기」 첫 누름 게이지 시작, 두 번째 누름 `doShot(clubs[turn], angle, v)`. 게이지 중에는 채·방향 단추 `disabled`. 키: `ArrowLeft/Right` ±1°, `Digit1/2/3` 채, `Space`·`Enter` 치기 단추와 같은 동작. `e.repeat`이면 아무것도 하지 않되 `Space`·`Enter` 반복은 `preventDefault`로 기본 동작도 막는다. 반복이 아닌 `Space`·`Enter`는 `e.target`이 `button`이나 `summary`면 전역에서 처리하지 않는다(기본 동작에 맡김). 내 차례가 아니면 조작판을 `disabled`로 두고 안내 글을 보인다.
+- [ ] 입력: 판 `pointerdown/move`로 `angle = atan2(손가락 − 공)`(`mine`이고 게이지가 멈췄을 때만, 놓아도 치지 않음). 조작판: 채 단추 3개(시안 `.seg.clubs` 단추의 인라인 SVG 그대로), 방향 `−`/`+`(1° = π/180), 표시는 `Math.round(deg)` 0~359. 「치기」 첫 누름 게이지 시작, 두 번째 누름은 세기 `v`를 읽고 `gauge = null`로 바꾼 뒤 `doShot(clubs[turn], angle, v)`(차례가 바뀌거나 홀이 바뀔 때도 `gauge = null`). 게이지 중에는 채·방향 단추 `disabled`. 키: `ArrowLeft/Right` ±1°, `Digit1/2/3` 채, `Space`·`Enter` 치기 단추와 같은 동작. `e.repeat`이면 아무것도 하지 않되 `Space`·`Enter` 반복은 `preventDefault`로 기본 동작도 막는다. 반복이 아닌 `Space`·`Enter`는 `e.target`이 `button`이나 `summary`면 전역에서 처리하지 않는다(기본 동작에 맡김). 내 차례가 아니면 조작판을 `disabled`로 두고 안내 글을 보인다.
 - [ ] 점수표: `<details class="card"><summary>점수표</summary><table>`, 행 기준·1P·2P(선수 이름), 열 1~6홀과 합. 합 칸 `합계 (±n)`(끝낸 홀만 기준과 비교, 0이면 `±0`). 진행 중 홀은 지금 타수를 `class="now"`로 흐리게.
 - [ ] `npm run check` 오류 0, `npx vitest run src/games/golf` 통과.
 - [ ] 커밋: `미니 골프 조작판: 채·방향·세기 게이지·점수표`
@@ -87,7 +87,7 @@
 - [ ] 배경 `grassbg` 사각형, 홀별 명소 그림 `DECOR: { src: string; x: number; y: number; s: number }[][]`(설계의 그림 이름, 코스 밖 빈 곳에 1~2개, 투명도 0.9). 이어서 울타리 그림자 다각형 → 나무 테두리(22px `#c49a6c`) → 밝은 윗면(8px `#e0bf93`, `translate(-2 -3)`) → `mow` 잔디. 막힌 곳도 같은 세 겹.
 - [ ] 모래(점무늬), 연못(그라디언트 둥근 사각형 + 흰 테두리 + 물결 두 줄, CSS `@keyframes`로 좌우 6px 천천히), 분수 연못 가운데 작은 물줄기 장식, 범퍼(그라디언트 + 그림자).
 - [ ] 홀컵: 두 타원(`#2c2a28`, `#4a463f`), 흰 깃대 90px, 깃발 path와 홀 번호, 깃발 CSS 펄럭임(`transform-box: fill-box; transform-origin: left center; scaleX 0.9↔1` 1.2초). 깃대 그림자 타원.
-- [ ] 공: 그림자 타원(`rx 11 ry 5`, 불투명 0.2) → 공. 애니메이션 중에는 친 공의 지나간 path를 흐린 흰 점선으로. 웨지 공중 구간(`k < air`)이면 `h = sin(π·k/air) × 70`, 공을 가로판 `(0, −h)`, 세로판 `(+h, 0)`만큼 옮기고 반지름 `BALL × (1 + h/140)`, 그림자는 제자리.
+- [ ] 공: 그림자 타원(`rx 11 ry 5`, 불투명 0.2) → 공. 애니메이션 중에는 친 공의 지나간 path를 흐린 흰 점선으로. 웨지 공중 구간(`k < air`)이면 `h = sin(π·min(k, air)/air) × 70`(`k ≥ air`면 0, 벌타로 착지 즉시 끝나도 마지막 프레임은 땅 위), 공을 가로판 `(0, −h)`, 세로판 `(+h, 0)`만큼 옮기고 반지름 `BALL × (1 + h/140)`, 그림자는 제자리.
 - [ ] 조준선: 퍼터 `aimLength(hole, 공, angle)`, 다른 채 90px. 점선, 선수 색.
 - [ ] 홀 시작 카드: `intro = $state<string | null>()`, 처음과 홀이 바뀔 때 `` `${n}홀 · ${이름} · 기준 ${par}타` ``를 1.4초. `busy`에 포함. 벌타면 애니메이션 끝에 공 자리에 `퐁당! +1타`/`OB! +1타`를 0.9초(`busy`에 포함). 글자는 지금처럼 `rotate({upright})`.
 - [ ] `npm run check` 오류 0, `npx vite build` 성공, `npx vitest run` 전체 통과.
