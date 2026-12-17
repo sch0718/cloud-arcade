@@ -230,8 +230,11 @@
     return { sx: 220 + (x / W - 0.5) * w, sy: 600 - 450 * v, k: w / 300 };
   }
 
+  // 레인과 거터 밖(뒤쪽 구덩이·옆 하늘)으로 나간 공·핀은 그리지 않는다.
+  const onLane = (x: number, y: number) => y <= END && x >= -16 && x <= W + 16;
+
   const frame = $derived(anim?.shot.frames[Math.floor(anim.k)]);
-  const trail = $derived(anim?.shot.frames.slice(0, Math.floor(anim.k) + 1).map(({ ball: [x, y] }) => {
+  const trail = $derived(anim?.shot.frames.slice(0, Math.floor(anim.k) + 1).filter(({ ball: [x, y] }) => onLane(x, y)).map(({ ball: [x, y] }) => {
     const { sx, sy } = at(x, y);
     return `${sx},${sy}`;
   }).join(' '));
@@ -244,8 +247,8 @@
   const pieces = $derived.by(() => {
     const ball = frame?.ball ?? [aim.x, 0, 0];
     const pins = frame?.pins ?? PINS.map(([x, y], index) => s?.standing[index] ? [x, y, 0] as const : null);
-    const visible = pins.flatMap((pin, id) => pin ? [{ id, y: pin[1], tilt: pin[2], spin: 0, ...at(pin[0], pin[1]) }] : []);
-    visible.push({ id: -1, y: ball[1], tilt: 0, spin: ball[2], ...at(ball[0], ball[1]) });
+    const visible = pins.flatMap((pin, id) => pin && onLane(pin[0], pin[1]) ? [{ id, y: pin[1], tilt: pin[2], spin: 0, ...at(pin[0], pin[1]) }] : []);
+    if (onLane(ball[0], ball[1])) visible.push({ id: -1, y: ball[1], tilt: 0, spin: ball[2], ...at(ball[0], ball[1]) });
     return visible.sort((a, b) => b.y - a.y);
   });
 </script>
