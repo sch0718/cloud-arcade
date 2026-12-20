@@ -43,4 +43,6 @@ export interface GameProps {
   onEnd: (result: Side | null | 'clear', summary?: string) => void;
   paused: boolean;
   net?: GameNet;
+  /** 이 게임을 연달아 할 때 가장 최근 판에서 이긴 쪽(첫 판이거나 비기기만 했으면 없음). 진 사람 먼저 두기에 쓴다 */
+  lastWinner?: Side;
 }

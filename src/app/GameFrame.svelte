@@ -41,6 +41,11 @@
   let result = $state<{ r: Side | null | 'clear'; summary?: string } | null>(null);
   let hud = $state<Hud>({ turn: null, scores: ['', ''], text: '' });
 
+  // 연달아 할 때 지난 판에 이긴 쪽(진 사람이 먼저 두게). 한 기기에서는 친구 조합별로 저장하고,
+  // 폰 두 대는 이 자리 동안만 기억하되 「한 판 더」 때 상대 폰에 함께 보내 맞춘다.
+  let winner: Side | undefined = undefined;
+  let lastWinner = $state<Side | undefined>(undefined);
+
   // 「하는 법」 창: 게임마다 처음 들어올 때 한 번 저절로 열린다. 열려 있는 동안 판은 멈춘다.
   const help = $derived(HELP[id]);
   let helpOpen = $state(false);
@@ -62,14 +67,18 @@
   $effect(() => {
     const s = link ? null : load<{ sig: string; state: unknown } | null>(saveKey, null);
     saved = s && s.sig === sig ? s.state : null;
+    const w = link ? null : load<{ sig: string; side: Side } | null>('last:' + id, null);
+    winner = lastWinner = w && w.sig === sig ? w.side : undefined;
     info.load().then((m) => (View = m.default));
   });
 
-  function restart(fromPeer = false, peerSeed?: number) {
+  function restart(fromPeer = false, peerSeed?: number, peerWinner?: Side) {
     if (link) {
       seed = peerSeed ?? newSeed();
-      if (!fromPeer) link.send({ t: 'restart', seed });
+      if (fromPeer) winner = peerWinner ?? winner;
+      else link.send({ t: 'restart', seed, winner });
     }
+    lastWinner = winner;
     remove(saveKey);
     saved = null;
     result = null;
@@ -82,7 +91,9 @@
   onDestroy(() => (alive = false));
 
   // 상대 폰이 다시 하기를 누르면 같이 새 판
-  $effect(() => link?.on((m: Msg) => m.t === 'restart' && restart(true, m.seed as number)));
+  $effect(() =>
+    link?.on((m: Msg) => m.t === 'restart' && restart(true, m.seed as number, m.winner as Side | undefined)),
+  );
   /** 지금 판에서 온 콜백인지(다시 시작하거나 화면을 떠난 뒤 늦게 온 것은 버림) */
   function live(run: number) {
     return alive && run === runId;
@@ -92,6 +103,7 @@
     const run = runId;
     const l = link;
     const sd = seed;
+    const lw = lastWinner;
     const net: GameNet | undefined = l
       ? {
           seed: sd,
@@ -103,6 +115,7 @@
     net,
     players,
     saved,
+    lastWinner: lw,
     paused: paused || !!result || helpOpen,
     onSave: (state) => live(run) && !l && save(saveKey, { sig, state }),
     onHud: (h) => live(run) && Object.assign(hud, h),
@@ -110,14 +123,19 @@
       if (!live(run) || result) return;
       remove(saveKey);
       result = { r, summary };
-      if (r === 0 || r === 1) onWin(r);
+      if (r === 0 || r === 1) {
+        onWin(r);
+        winner = r;
+        if (!l) save('last:' + id, { sig, side: r });
+      }
       play(r === 'clear' || (r !== null && isLocal(players[r])) ? 'win' : 'bad');
     },
     };
   });
 
   function onKey(e: KeyboardEvent) {
-    if (e.key === 'Escape' && !result && !helpOpen) {
+    // 게임 안의 다른 창(오목 규칙 등)이 열려 있으면 Esc는 그 창만 닫는다
+    if (e.key === 'Escape' && !result && !helpOpen && !document.querySelector('dialog[open]')) {
       paused = !paused;
       play('click');
     }
