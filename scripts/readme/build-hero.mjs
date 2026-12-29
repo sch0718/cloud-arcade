@@ -99,14 +99,14 @@ ${['macaron', 'croissant', 'churros'].map((f, i) => `<g class="pop" ${delay(0, 0
 ${text(480, 74, '차례로 두는 머리싸움', 34, t.ink, 800)}
 ${text(480, 108, '두는 시간이 정해져 있고, 혼자일 땐 CPU가 상대해요', 17, t.soft)}
 ${row(t, ['trip-board', 'memory', 'reversi', 'gomoku', 'baseball', 'sudoku'], 205, 1)}
-${row(t, ['golf', 'bowling', 'cannon'], 345, 1)}
+${row(t, ['golf', 'bowling', 'cannon', 'alley'], 345, 1)}
 </g>`,
     // 2: 손이 바쁜 대결
     `<g class="sc s2" ${delay(2)}>
 ${text(480, 74, '손이 바쁜 실시간 대결', 34, t.ink, 800)}
-${text(480, 108, '한 기기를 둘이 나눠 잡고 마주 앉아서', 17, t.soft)}
+${text(480, 108, '한 기기를 나눠 잡거나 각자 폰으로', 17, t.soft)}
 ${row(t, ['hockey', 'slap', 'party', 'lane'], 205, 2)}
-${row(t, ['blocks', 'triple', 'pop'], 345, 2)}
+${row(t, ['blocks', 'triple', 'pop', 'swap'], 345, 2)}
 </g>`,
     // 3: 폰 두 대
     `<g class="sc s3" ${delay(3)}>

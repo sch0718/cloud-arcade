@@ -2,7 +2,7 @@
 // 남은 시간은 onHud의 clock으로 머리줄에 보이고, 다 되면 onTimeout을 부른다.
 import type { Hud } from './types';
 
-export const TURN_SECONDS = { gomoku: 20, reversi: 20, memory: 10, baseball: 30 } as const;
+export const TURN_SECONDS = { gomoku: 20, reversi: 20, memory: 10, baseball: 30, alley: 30 } as const;
 
 export function turnClock(o: {
   seconds: number;
