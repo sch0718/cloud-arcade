@@ -1,7 +1,7 @@
 import type { Component } from 'svelte';
 import type { GameProps } from '../app/types';
 
-export type GameId = 'trip-board' | 'memory' | 'reversi' | 'gomoku' | 'sudoku' | 'lane' | 'baseball' | 'party' | 'slap' | 'blocks' | 'triple' | 'pop' | 'cannon' | 'hockey' | 'golf' | 'bowling';
+export type GameId = 'trip-board' | 'memory' | 'reversi' | 'gomoku' | 'sudoku' | 'lane' | 'baseball' | 'party' | 'slap' | 'blocks' | 'triple' | 'pop' | 'cannon' | 'hockey' | 'golf' | 'bowling' | 'swap' | 'alley';
 
 export interface GameInfo {
   id: GameId;
@@ -59,6 +59,16 @@ export const GAMES: GameInfo[] = [
     icon: '🍬',
     cpu: true,
     load: () => import('./gomoku/View.svelte'),
+  },
+  {
+    id: 'alley',
+    duo: true,
+    art: 'art/places/santa-cruz.png',
+    name: '골목 막기',
+    desc: '담장으로 길을 막으며 맞은편까지 먼저 가요',
+    icon: '🪴',
+    cpu: true,
+    load: () => import('./alley/View.svelte'),
   },
   {
     id: 'sudoku',
@@ -137,6 +147,16 @@ export const GAMES: GameInfo[] = [
     icon: '🫧',
     cpu: true,
     load: () => import('./drop/pop.svelte'),
+  },
+  {
+    id: 'swap',
+    duo: true,
+    art: 'art/pieces/rainbow.svg',
+    name: '간식 팡팡',
+    desc: '이웃한 간식을 바꿔 팡! 90초 점수 대결',
+    icon: '🍭',
+    cpu: true,
+    load: () => import('./swap/View.svelte'),
   },
   {
     id: 'cannon',
